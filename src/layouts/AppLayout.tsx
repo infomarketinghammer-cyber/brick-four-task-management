@@ -155,7 +155,7 @@ export function AppLayout() {
         {/* Brand Header */}
         {sidebarCollapsed ? (
           <div className="h-16 flex items-center justify-center relative px-2 border-b border-slate-800/80">
-            <Link to="/" className="flex items-center justify-center group" title="brickfour Task Management">
+            <Link to="/" className="flex items-center justify-center group" title="BrickFour Task Management">
               <DarodeJogLogo size={20} showText={false} theme="dark" />
             </Link>
             <button
@@ -168,7 +168,7 @@ export function AppLayout() {
           </div>
         ) : (
           <div className="h-16 flex items-center justify-between px-3.5 border-b border-slate-800/80 gap-2">
-            <Link to="/" className="flex items-center min-w-0 flex-1 group" title="brickfour Task Management">
+            <Link to="/" className="flex items-center min-w-0 flex-1 group" title="BrickFour Task Management">
               <DarodeJogLogo size={24} showText={true} textColor="text-white" subtitleColor="text-indigo-400" theme="dark" />
             </Link>
             <button

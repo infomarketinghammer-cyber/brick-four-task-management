@@ -74,7 +74,7 @@ export function Login() {
             <DarodeJogLogo size={52} />
           </div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            brickfour Task Management
+            BrickFour Task Management
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Hierarchical Operations & Workflow System
@@ -147,7 +147,7 @@ export function Login() {
             <ShieldCheck size={14} className="text-emerald-600" />
             <span>Role-Based Access Control</span>
           </span>
-          <span className="font-mono text-[11px]">brickfour v2.4</span>
+          <span className="font-mono text-[11px]">BrickFour v2.4</span>
         </div>
       </div>
     </div>
