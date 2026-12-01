@@ -81,22 +81,6 @@ export function ForgotPassword() {
               </p>
             </div>
 
-            {resetToken && (
-              <div className="p-3 bg-slate-100 rounded-xl text-left border border-slate-200">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                  Development Debug Token
-                </p>
-                <code className="text-xs text-indigo-600 font-mono break-all">{resetToken}</code>
-                <div className="mt-2 text-right">
-                  <Link
-                    to={`/reset-password?token=${resetToken}`}
-                    className="text-xs font-bold text-indigo-600 hover:underline"
-                  >
-                    Proceed to Reset Page →
-                  </Link>
-                </div>
-              </div>
-            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

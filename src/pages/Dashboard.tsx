@@ -36,6 +36,7 @@ import { apiClient } from '../api/client';
 import { Task, TaskPriority, TaskStatus } from '../types';
 import { useCapabilities } from '../hooks/useCapabilities';
 import { MiniCalendarWidget } from '../components/MiniCalendarWidget';
+import { roleLabel } from '../utils/labels';
 
 interface KPIResponse {
   myOpen: number;
@@ -190,7 +191,7 @@ export function Dashboard() {
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-indigo-300 mb-3">
               <Shield size={14} className="text-indigo-400" />
-              <span>{user?.role} &bull; Level {user?.hierarchy_level} &bull; {user?.department}</span>
+              <span>{roleLabel(user?.role)} &bull; {user?.department}</span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mb-2">

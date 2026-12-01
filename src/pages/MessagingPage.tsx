@@ -20,6 +20,7 @@ import {
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { User } from '../types';
+import { roleLabel } from '../utils/labels';
 
 interface ConversationParticipant {
   id: string;
@@ -403,7 +404,7 @@ export function MessagingPage() {
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
                       <span>{activeConversation.participant?.name}</span>
                       <span className="text-[10px] px-2 py-0.5 bg-slate-200/80 text-slate-700 font-semibold rounded-md uppercase">
-                        {activeConversation.participant?.role?.replace('_', ' ')}
+                        {roleLabel(activeConversation.participant?.role)}
                       </span>
                     </h3>
                     <p className="text-[11px] text-slate-500 font-medium">
@@ -631,7 +632,7 @@ export function MessagingPage() {
                         </div>
                       </div>
                       <span className="text-[10px] font-bold px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-md">
-                        {staff.role}
+                        {roleLabel(staff.role)}
                       </span>
                     </div>
                   ))

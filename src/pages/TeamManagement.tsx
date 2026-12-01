@@ -25,6 +25,7 @@ import { Role, User } from '../types';
 import { EditUserModal } from '../components/EditUserModal';
 import { EmployeeCombobox } from '../components/EmployeeCombobox';
 import { SuggestInput } from '../components/SuggestInput';
+import { roleLabel } from '../utils/labels';
 
 const createUserSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -321,7 +322,7 @@ export function TeamManagement() {
                     </td>
                     <td className="py-4 px-4">
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${roleBadgeStyles[user.role]}`}>
-                        {user.role} (Level {user.hierarchy_level})
+                        {roleLabel(user.role)}
                       </span>
                     </td>
                     <td className="py-4 px-4">
@@ -405,10 +406,10 @@ export function TeamManagement() {
                     {...register('role')}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none"
                   >
-                    <option value="ADMIN">ADMIN (Level 0)</option>
-                    <option value="DEPT_HEAD">DEPT_HEAD (Level 1)</option>
-                    <option value="TEAM_LEAD">TEAM_LEAD (Level 2)</option>
-                    <option value="EXECUTIVE">EXECUTIVE (Level 3)</option>
+                    <option value="ADMIN">Admin</option>
+                    <option value="DEPT_HEAD">Department Head</option>
+                    <option value="TEAM_LEAD">Team Lead</option>
+                    <option value="EXECUTIVE">Executive</option>
                   </select>
                 </div>
 

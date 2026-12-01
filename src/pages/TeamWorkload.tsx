@@ -20,6 +20,7 @@ import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { useCapabilities } from '../hooks/useCapabilities';
 import { Task } from '../types';
+import { roleLabel } from '../utils/labels';
 
 export interface TeamNodeUser {
   id: string;
@@ -476,7 +477,7 @@ const WorkloadTreeNodeRow: React.FC<WorkloadTreeNodeRowProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-semibold text-sm text-slate-900">{node.user.name}</span>
               <span className="text-[10px] px-2 py-0.5 font-medium text-slate-500 bg-slate-100 rounded-md border border-slate-200/60">
-                L{node.user.hierarchy_level}
+                {roleLabel(node.user.role)}
               </span>
             </div>
             <p className="text-xs text-slate-500">{node.user.designation || 'Team Member'}</p>

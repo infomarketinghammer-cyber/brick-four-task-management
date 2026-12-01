@@ -71,9 +71,9 @@ export function TaskProgressBar({
             {showTooltip && (
               <div className="absolute left-6 top-0 z-30 w-64 bg-slate-900 text-white p-3 rounded-xl shadow-xl text-xs space-y-1 animate-in fade-in zoom-in-95 duration-150">
                 <p className="font-bold text-indigo-300">
-                  {tier === 1 && 'Tier 1: Checklist Calculated'}
-                  {tier === 2 && 'Tier 2: Status / Manual Override'}
-                  {tier === 3 && 'Tier 3: Delegated Subtasks Weighted Average'}
+                  {tier === 1 && 'Based on checklist'}
+                  {tier === 2 && 'Based on status / manual update'}
+                  {tier === 3 && 'Based on delegated subtasks'}
                 </p>
                 <p className="text-slate-300 text-[11px] leading-relaxed">
                   {tier === 1 &&

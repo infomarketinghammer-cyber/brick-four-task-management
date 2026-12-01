@@ -44,6 +44,7 @@ import { getAllowedNextStatuses, validateTransition } from '../taskStateMachine'
 import { showToast } from '../store/toastStore';
 import { uploadTaskAttachments, fetchAttachmentObjectUrl, downloadAttachment } from '../api/attachments';
 import { AttachmentPicker, SelectedFileChips } from '../components/AttachmentPicker';
+import { roleLabel } from '../utils/labels';
 
 interface TaskComment {
   id: string;
@@ -498,10 +499,6 @@ export function TaskDetailPage() {
           </button>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-md border border-indigo-100 font-mono">
-                {task.id}
-              </span>
-              <span className="text-[10px] font-bold text-slate-400">Depth L{task.depth || 0}</span>
               {task.status === 'COMPLETED' && (
                 task.completed_on_time === true ? (
                   <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[10px] rounded-md flex items-center gap-1">
@@ -661,7 +658,6 @@ export function TaskDetailPage() {
                               : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
-                          <span className="text-[10px] font-mono text-slate-400 mr-1.5">L{item.depth}</span>
                           {item.title}
                         </Link>
                       </div>
@@ -669,7 +665,7 @@ export function TaskDetailPage() {
                   })}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400">Root task level (no parent chain).</p>
+                <p className="text-xs text-slate-400">This is a top-level task (not delegated from another task).</p>
               )}
             </div>
           </div>
@@ -1476,7 +1472,7 @@ export function TaskDetailPage() {
                 </div>
                 <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-200/60 flex justify-between">
                   <span>Dept: {assigneeUser.department}</span>
-                  <span>Level: L{assigneeUser.hierarchy_level}</span>
+                  <span>{roleLabel(assigneeUser.role)}</span>
                 </div>
               </div>
             ) : (

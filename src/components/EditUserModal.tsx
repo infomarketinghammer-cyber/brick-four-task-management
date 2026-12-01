@@ -250,7 +250,7 @@ export function EditUserModal({ user, isOpen, onClose }: EditUserModalProps) {
               <h3 className="font-bold text-slate-900 text-base">
                 {step === 'edit' ? `Edit User: ${user.name}` : 'Reassign Subordinates'}
               </h3>
-              <p className="text-[11px] text-slate-500">ID: {user.id}</p>
+              {user.employee_no && <p className="text-[11px] text-slate-500">Employee No: {user.employee_no}</p>}
             </div>
           </div>
           <button
@@ -368,10 +368,10 @@ export function EditUserModal({ user, isOpen, onClose }: EditUserModalProps) {
                   {...register('role')}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none"
                 >
-                  <option value="ADMIN">ADMIN (Level 0)</option>
-                  <option value="DEPT_HEAD">DEPT_HEAD (Level 1)</option>
-                  <option value="TEAM_LEAD">TEAM_LEAD (Level 2)</option>
-                  <option value="EXECUTIVE">EXECUTIVE (Level 3)</option>
+                  <option value="ADMIN">Admin</option>
+                  <option value="DEPT_HEAD">Department Head</option>
+                  <option value="TEAM_LEAD">Team Lead</option>
+                  <option value="EXECUTIVE">Executive</option>
                 </select>
               </div>
             </div>

@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router-dom';
-import { Lock, Mail, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { showToast } from '../store/toastStore';
@@ -45,7 +45,7 @@ export function Login() {
         showToast({
           type: 'success',
           title: 'Welcome Back!',
-          message: `Logged in successfully as ${payload.user.name} (${payload.user.role})`,
+          message: `Welcome, ${payload.user.name}`,
         });
         navigate('/');
       }
@@ -141,14 +141,6 @@ export function Login() {
           </button>
         </form>
 
-        {/* Footer */}
-        <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck size={14} className="text-emerald-600" />
-            <span>Role-Based Access Control</span>
-          </span>
-          <span className="font-mono text-[11px]">BrickFour v2.4</span>
-        </div>
       </div>
     </div>
   );

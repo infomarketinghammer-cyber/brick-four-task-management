@@ -204,12 +204,19 @@ export class AuthService {
 
     const emailSent = await sendPasswordResetEmail(user.email, user.name, resetToken);
 
+    // Local-development fallback ONLY: when no email service is configured, hand the token back
+    // so the flow can be tested on a laptop. Never on a deployed server (Vercel / production) —
+    // returning it there lets anyone who knows an email address reset that account's password.
+    const isLocalDev = !process.env.VERCEL && process.env.NODE_ENV !== 'production';
+    if (!emailSent && !isLocalDev) {
+      console.error(
+        '[auth] Password reset email could not be sent — set RESEND_API_KEY and RESEND_FROM_EMAIL on the server.'
+      );
+    }
+
     return {
       message: 'If the email exists, a password reset link has been dispatched.',
-      // Only handed back in the response when no real email is configured — a local/dev
-      // fallback so the flow is still testable without Resend set up. Once RESEND_API_KEY
-      // is set, the token only ever goes out over email, never in this response.
-      ...(emailSent ? {} : { resetToken }),
+      ...(!emailSent && isLocalDev ? { resetToken } : {}),
     };
   }
 

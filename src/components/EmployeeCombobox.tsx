@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
+import { roleLabel } from '../utils/labels';
 
 interface ComboboxOption {
   id: string;
@@ -145,7 +146,7 @@ export function EmployeeCombobox({
                 }`}
               >
                 {o.name}
-                {o.designation && <span className="text-slate-400"> ({o.designation}{o.role ? ` - ${o.role}` : ''})</span>}
+                {o.designation && <span className="text-slate-400"> ({o.designation}{o.role ? ` - ${roleLabel(o.role)}` : ''})</span>}
               </button>
             ))
           )}

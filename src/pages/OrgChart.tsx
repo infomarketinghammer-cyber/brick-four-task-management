@@ -47,6 +47,7 @@ import { showToast } from '../store/toastStore';
 import { Role, User } from '../types';
 import { EditUserModal } from '../components/EditUserModal';
 import { BrickFourLogo } from '../components/DarodeJogLogo';
+import { roleLabel } from '../utils/labels';
 
 export interface OrgNode {
   id: string;
@@ -378,7 +379,7 @@ function OrgNodeItem({
             <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               <span className="text-xs font-bold text-slate-900 truncate">{node.name}</span>
               <span className="px-1.5 py-0.2 rounded text-[9px] font-bold border uppercase shrink-0 bg-rose-50 text-[#8B1E22] border-rose-200">
-                L{node.hierarchy_level}
+                {roleLabel(node.role)}
               </span>
               {node.employee_no && (
                 <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
@@ -1108,7 +1109,7 @@ export function OrgChart() {
                     ?.filter((u) => u.id !== changeManagerNode.id && u.is_active)
                     .map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.name} ({u.designation} - {u.role})
+                        {u.name} ({u.designation} - {roleLabel(u.role)})
                       </option>
                     ))}
                 </select>

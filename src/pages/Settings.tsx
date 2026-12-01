@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Settings as SettingsIcon, KeyRound, User as UserIcon, Mail, Building2, Briefcase, Shield } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
+import { roleLabel } from '../utils/labels';
 
 export function Settings() {
   const user = useAuthStore((state) => state.user);
@@ -53,7 +54,7 @@ export function Settings() {
             <Shield size={15} className="text-slate-400 shrink-0" />
             <div className="min-w-0">
               <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Role</p>
-              <p className="font-bold text-slate-900 truncate">{user?.role?.replace('_', ' ')}</p>
+              <p className="font-bold text-slate-900 truncate">{roleLabel(user?.role)}</p>
             </div>
           </div>
         </div>
