@@ -1,10 +1,78 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, Calendar, Clock, MapPin, AlignLeft, Users, Check, Tag, Link2 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { showToast } from '../store/toastStore';
 import { EventType, User, Task } from '../types';
 import { COLOR_SWATCHES, EVENT_CATEGORIES, getCategoryColor } from '../utils/calendarConfig';
+
+// Events are scheduled by half-day instead of exact clock times.
+type DayHalf = 'FIRST' | 'SECOND';
+const DAY_HALVES: Record<DayHalf, { label: string; hint: string; start: [number, number]; end: [number, number] }> = {
+  FIRST: { label: '1st Half', hint: '9:00 AM – 1:00 PM', start: [9, 0], end: [13, 0] },
+  SECOND: { label: '2nd Half', hint: '1:00 PM – 6:00 PM', start: [13, 0], end: [18, 0] },
+};
+
+const toDateInput = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Date-only strings ("2026-12-04", what the month view hands over) are read as LOCAL dates —
+// new Date("2026-12-04") would be UTC midnight and can land on the previous day.
+const parseDefault = (value?: string): Date | null => {
+  if (!value) return null;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const d = dateOnly ? new Date(`${value}T00:00:00`) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const atLocal = (dateStr: string, [h, m]: [number, number]): Date | null => {
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  if (!y || !mo || !d) return null;
+  return new Date(y, mo - 1, d, h, m, 0, 0);
+};
+
+// Start/end dates + halves to pre-fill from wherever the calendar was clicked.
+function defaultsFrom(defaultStart?: string, defaultEnd?: string) {
+  const start = parseDefault(defaultStart) || new Date();
+  const isMidnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0;
+  const startHalf: DayHalf = !isMidnight(start) && start.getHours() >= 13 ? 'SECOND' : 'FIRST';
+
+  let end = parseDefault(defaultEnd);
+  // A day selection ends at midnight of the day AFTER the last selected day (exclusive end)
+  if (end && end > start && isMidnight(end)) end = new Date(end.getTime() - 1);
+  if (!end || end < start) end = start;
+
+  const sameDay = toDateInput(start) === toDateInput(end);
+  const endHalf: DayHalf = sameDay ? startHalf : 'SECOND';
+  return { startDate: toDateInput(start), startHalf, endDate: toDateInput(end), endHalf };
+}
+
+function HalfPicker({ value, onChange }: { value: DayHalf; onChange: (h: DayHalf) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 mt-2">
+      {(Object.keys(DAY_HALVES) as DayHalf[]).map((key) => {
+        const active = value === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onChange(key)}
+            className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
+              active
+                ? 'bg-indigo-600 border-indigo-600 text-white'
+                : 'bg-white border-slate-300 text-slate-700 hover:border-indigo-400'
+            }`}
+          >
+            {DAY_HALVES[key].label}
+            <span className={`block text-[10px] font-medium ${active ? 'text-indigo-100' : 'text-slate-400'}`}>
+              {DAY_HALVES[key].hint}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface CreateCalendarEventModalProps {
   isOpen: boolean;
@@ -26,21 +94,20 @@ export const CreateCalendarEventModal: React.FC<CreateCalendarEventModalProps> =
   const [eventType, setEventType] = useState<EventType>('MEETING');
   const [isAllDay, setIsAllDay] = useState(false);
 
-  const formatDefaultDateTime = (isoStr?: string, offsetHours = 0) => {
-    const d = isoStr ? new Date(isoStr) : new Date();
-    if (offsetHours !== 0) {
-      d.setHours(d.getHours() + offsetHours);
-    }
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const hours = String(d.getHours()).padStart(2, '0');
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  };
+  const [startDate, setStartDate] = useState(() => defaultsFrom(defaultStart, defaultEnd).startDate);
+  const [startHalf, setStartHalf] = useState<DayHalf>(() => defaultsFrom(defaultStart, defaultEnd).startHalf);
+  const [endDate, setEndDate] = useState(() => defaultsFrom(defaultStart, defaultEnd).endDate);
+  const [endHalf, setEndHalf] = useState<DayHalf>(() => defaultsFrom(defaultStart, defaultEnd).endHalf);
 
-  const [startAt, setStartAt] = useState(() => formatDefaultDateTime(defaultStart, 0));
-  const [endAt, setEndAt] = useState(() => formatDefaultDateTime(defaultEnd || defaultStart, 1));
+  // The modal stays mounted between openings, so re-apply the clicked date every time it opens
+  useEffect(() => {
+    if (!isOpen) return;
+    const d = defaultsFrom(defaultStart, defaultEnd);
+    setStartDate(d.startDate);
+    setStartHalf(d.startHalf);
+    setEndDate(d.endDate);
+    setEndHalf(d.endHalf);
+  }, [isOpen, defaultStart, defaultEnd]);
   const [location, setLocation] = useState('');
   const [color, setColor] = useState(() => getCategoryColor('MEETING'));
   const [selectedInviteeIds, setSelectedInviteeIds] = useState<string[]>([]);
@@ -122,13 +189,25 @@ export const CreateCalendarEventModal: React.FC<CreateCalendarEventModalProps> =
       return;
     }
 
+    // All-day events cover the whole working day; otherwise use the chosen halves
+    const startAt = atLocal(startDate, isAllDay ? DAY_HALVES.FIRST.start : DAY_HALVES[startHalf].start);
+    const endAt = atLocal(endDate || startDate, isAllDay ? DAY_HALVES.SECOND.end : DAY_HALVES[endHalf].end);
+    if (!startAt || !endAt) {
+      showToast({ type: 'error', message: 'Please choose valid start and end dates' });
+      return;
+    }
+    if (endAt <= startAt) {
+      showToast({ type: 'error', message: 'End must be after the start — check the dates and halves' });
+      return;
+    }
+
     createMutation.mutate({
       title: title.trim(),
       description: description.trim() || undefined,
       event_type: eventType,
       is_all_day: isAllDay,
-      start_at: new Date(startAt).toISOString(),
-      end_at: new Date(endAt).toISOString(),
+      start_at: startAt.toISOString(),
+      end_at: endAt.toISOString(),
       location: location.trim() || undefined,
       color,
       invitee_ids: selectedInviteeIds,
@@ -211,40 +290,38 @@ export const CreateCalendarEventModal: React.FC<CreateCalendarEventModalProps> =
             </div>
           </div>
 
-          {/* Date & Times */}
+          {/* Dates & Half-day */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Start Date & Time
+                Start Date
               </label>
-              <div className="relative">
-                <input
-                  type={isAllDay ? 'date' : 'datetime-local'}
-                  value={isAllDay ? startAt.split('T')[0] : startAt}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setStartAt(isAllDay ? `${val}T09:00` : val);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-800"
-                />
-              </div>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setStartDate(val);
+                  // Keep the end from falling before the start
+                  if (val && (!endDate || endDate < val)) setEndDate(val);
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-800"
+              />
+              {!isAllDay && <HalfPicker value={startHalf} onChange={setStartHalf} />}
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                End Date & Time
+                End Date
               </label>
-              <div className="relative">
-                <input
-                  type={isAllDay ? 'date' : 'datetime-local'}
-                  value={isAllDay ? endAt.split('T')[0] : endAt}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setEndAt(isAllDay ? `${val}T17:00` : val);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-800"
-                />
-              </div>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-800"
+              />
+              {!isAllDay && <HalfPicker value={endHalf} onChange={setEndHalf} />}
             </div>
           </div>
 
