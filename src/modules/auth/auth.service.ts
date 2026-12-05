@@ -12,6 +12,9 @@ import {
   fetchRefreshTokenFromMongo,
   persistDeleteRefreshToken,
   persistUser,
+  persistResetToken,
+  fetchResetTokenFromMongo,
+  persistDeleteResetToken,
 } from '../../db/mongodb';
 import { sendPasswordResetEmail } from '../../utils/email';
 import {
@@ -201,6 +204,9 @@ export class AuthService {
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
     dbStore.resetTokens.set(resetToken, { userId: user.id, expiresAt });
+    // Persist so the emailed link works no matter which Vercel instance handles the reset.
+    // Awaited: the serverless instance may freeze right after sending the HTTP response.
+    await persistResetToken(resetToken, user.id, expiresAt);
 
     const emailSent = await sendPasswordResetEmail(user.email, user.name, resetToken);
 
@@ -224,7 +230,18 @@ export class AuthService {
    * Resets password given a valid reset token using bcrypt cost factor 12.
    */
   static async resetPassword(input: ResetPasswordInput) {
-    const record = dbStore.resetTokens.get(input.token);
+    let record = dbStore.resetTokens.get(input.token);
+
+    // Working path is unchanged: an in-memory hit is used exactly as before. This only adds a
+    // Mongo read when THIS instance's memory has no record (token issued on a sibling instance),
+    // which is what used to make the emailed link fail at random on Vercel.
+    if (!record) {
+      const fromMongo = await fetchResetTokenFromMongo(input.token);
+      if (fromMongo) {
+        record = fromMongo;
+        dbStore.resetTokens.set(input.token, record);
+      }
+    }
 
     if (!record || record.expiresAt < new Date()) {
       throw AppError.badRequest('Reset token is invalid or expired', 'INVALID_RESET_TOKEN');
@@ -242,6 +259,8 @@ export class AuthService {
     persistUser(user);
 
     dbStore.resetTokens.delete(input.token);
+    // Remove from Mongo too so a used token can't be replayed on another instance before TTL.
+    await persistDeleteResetToken(input.token);
 
     return { message: 'Password reset successfully. You may now login.' };
   }

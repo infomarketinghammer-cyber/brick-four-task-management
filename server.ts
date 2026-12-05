@@ -915,6 +915,55 @@ export function createApp() {
 
       const nowIso = new Date().toISOString();
 
+      // When a task is CANCELLED, cascade the cancellation to every delegated subtask beneath
+      // it (all depths). Previously the children stayed active, so a sub-delegatee kept working
+      // on — and could keep re-delegating — a task the assigner had already called off. Already
+      // COMPLETED subtasks are left as-is to preserve the record of finished work.
+      if (status === 'CANCELLED') {
+        const toCancel: Task[] = [];
+        const queue = allTasks.filter((c) => c.parent_task_id === task.id);
+        const seenCancel = new Set<string>();
+        while (queue.length) {
+          const child = queue.shift()!;
+          if (seenCancel.has(child.id)) continue;
+          seenCancel.add(child.id);
+          toCancel.push(child);
+          for (const gc of allTasks.filter((c) => c.parent_task_id === child.id)) {
+            if (!seenCancel.has(gc.id)) queue.push(gc);
+          }
+        }
+        for (const child of toCancel) {
+          if (child.status === 'CANCELLED' || child.status === 'COMPLETED') continue;
+          child.status = 'CANCELLED';
+          child.is_manual_progress = false;
+          child.completed_at = null;
+          child.completed_on_time = null;
+          child.updated_at = nowIso;
+          tasksStore.tasks.set(child.id, child); // self-persists to Mongo
+          calendarStore.syncTaskDeadlineEvent(child);
+          tasksStore.activityLogs.unshift({
+            id: 'act-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+            task_id: child.id,
+            task_title: child.title,
+            user_id: currentUser.id,
+            user_name: (currentUser as any).name || 'System User',
+            action: 'STATUS_CHANGED_TO_CANCELLED',
+            field_name: 'status',
+            new_value: 'CANCELLED (cascaded from parent)',
+            created_at: nowIso,
+          });
+          if (child.assigned_to_id && child.assigned_to_id !== currentUser.id) {
+            notifyUser(
+              child.assigned_to_id,
+              'Task Cancelled',
+              `A task you were working on was cancelled: "${child.title}"`,
+              'TASK_CANCELLED',
+              child.id
+            );
+          }
+        }
+      }
+
       if (status === 'COMPLETED') {
         task.completed_at = nowIso;
         const compEval = evaluateCompletion(task, nowIso);
@@ -949,6 +998,19 @@ export function createApp() {
           new_value: String(task.submission_count),
           created_at: nowIso,
         });
+
+        // Notify the assigner (the person who created/delegated this task) that it's been
+        // submitted and is waiting for their approval. Without this, a delegator never learned
+        // a sub-delegatee had submitted — they only found out by opening the subtask by hand.
+        if (task.created_by_id && task.created_by_id !== currentUser.id) {
+          notifyUser(
+            task.created_by_id,
+            'Task Submitted for Review',
+            `${(currentUser as any).name || 'An assignee'} submitted "${task.title}" for your approval.`,
+            'TASK_SUBMITTED',
+            task.id
+          );
+        }
       }
     }
 
@@ -1248,6 +1310,15 @@ export function createApp() {
     const parentTask = tasksStore.tasks.get(req.params.id);
     if (!parentTask || parentTask.is_deleted) {
       return next(AppError.notFound(`Task with ID ${req.params.id} not found`));
+    }
+
+    // A cancelled (or already completed) task cannot be delegated further — otherwise the
+    // assignee could keep handing out subtasks for work the assigner has already called off.
+    if (parentTask.status === 'CANCELLED') {
+      return next(AppError.badRequest('This task has been cancelled and can no longer be delegated.'));
+    }
+    if (parentTask.status === 'COMPLETED') {
+      return next(AppError.badRequest('This task is already completed and can no longer be delegated.'));
     }
 
     const { subordinate_id, title, description, due_date, priority } = req.body;

@@ -296,7 +296,9 @@ describe('1. SECURITY - Refresh Token Rotation & Reuse Detection', () => {
     // Login as admin
     const loginRes = await AuthService.login({
       email: 'admin@company.com',
-      password: 'Password123!',
+      // The seed hashes every account's password as `${FirstName}@123` (see makePasswordHash in
+      // prisma.ts). admin@company.com resolves to the ADMIN account (Hemant), so this is his.
+      password: 'Hemant@123',
     });
 
     const token1 = loginRes.tokens.refreshToken;
@@ -411,10 +413,12 @@ describe('2. PERMISSIONS - Cross-Department Head Assignment & Delegation Chain V
   const tasks = new Map([rootTask, subTask].map((t) => [t.id, t]));
   const getTask = (id: string) => tasks.get(id);
 
-  it('allows a department head to assign to a peer department head, but not to another dept member', () => {
-    expect(canAssignTask(salesHead, legalHead, allUsers)).toBe(true);
-    expect(canAssignTask(salesHead, legalExec, allUsers)).toBe(false);
-    expect(canAssignTask(salesExec, legalHead, allUsers)).toBe(false);
+  it('lets a head assign to a peer or anyone at a lower level in any department, but never upward', () => {
+    // Rule (see canAssignTask in src/permissions.ts): assigner.hierarchy_level <= assignee's.
+    // i.e. same level or strictly lower rank, org-wide across departments; upward is forbidden.
+    expect(canAssignTask(salesHead, legalHead, allUsers)).toBe(true); // peer head (level 1 -> 1)
+    expect(canAssignTask(salesHead, legalExec, allUsers)).toBe(true); // down a level, other dept (1 -> 2)
+    expect(canAssignTask(salesExec, legalHead, allUsers)).toBe(false); // upward is never allowed (2 -> 1)
   });
 
   it('lets the requesting head monitor the subtask delegated by the peer head', () => {

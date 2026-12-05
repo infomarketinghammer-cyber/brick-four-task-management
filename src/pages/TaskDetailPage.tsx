@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -341,8 +341,8 @@ export function TaskDetailPage() {
   const handleFileUpload = async (
     filesToUpload: FileList | File[] | null,
     context: 'SUBMISSION' | 'REFERENCE' = 'REFERENCE'
-  ) => {
-    if (!filesToUpload || filesToUpload.length === 0) return;
+  ): Promise<boolean> => {
+    if (!filesToUpload || filesToUpload.length === 0) return false;
     setIsUploading(true);
     setUploadError(null);
     setUploadProgress(10);
@@ -369,6 +369,7 @@ export function TaskDetailPage() {
         title: 'Attachment Uploaded',
         message: 'File(s) attached successfully.',
       });
+      return true;
     } catch (err: any) {
       const msg = err?.response?.data?.error?.message || 'Failed to upload attachment.';
       setUploadError(msg);
@@ -377,9 +378,22 @@ export function TaskDetailPage() {
         title: 'Upload Failed',
         message: msg,
       });
+      return false;
     } finally {
       setIsUploading(false);
       setUploadProgress(0);
+    }
+  };
+
+  // Lets the assignee attach a deliverable straight from the Submit dialog, then submits — so
+  // they no longer have to scroll to the bottom of the page to upload and scroll back up.
+  const submitFileInputRef = useRef<HTMLInputElement>(null);
+  const handleUploadThenSubmit = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const ok = await handleFileUpload(files, 'SUBMISSION');
+    if (ok) {
+      setIsSubmitConfirmOpen(false);
+      updateTaskMutation.mutate({ status: 'SUBMITTED' });
     }
   };
 
@@ -693,12 +707,20 @@ export function TaskDetailPage() {
               </p>
             ) : (
               <div className="space-y-2 max-h-56 overflow-y-auto">
-                {subtasks.map((st) => (
+                {[...subtasks]
+                  .sort((a, b) => (a.status === 'SUBMITTED' ? -1 : 0) - (b.status === 'SUBMITTED' ? -1 : 0))
+                  .map((st) => {
+                  const needsReview = st.status === 'SUBMITTED';
+                  return (
                   <Link
                     key={st.id}
                     to={`/tasks/${st.id}`}
                     state={{ from: location.state?.from || location.pathname + location.search }}
-                    className="p-3 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded-2xl transition-all cursor-pointer flex items-center justify-between gap-3 block text-inherit group"
+                    className={`p-3 border rounded-2xl transition-all cursor-pointer flex items-center justify-between gap-3 block text-inherit group ${
+                      needsReview
+                        ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 ring-1 ring-amber-300'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200/80'
+                    }`}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2">
@@ -713,11 +735,18 @@ export function TaskDetailPage() {
                         <span className="font-bold text-slate-700">{st.progress_percent}%</span>
                       </div>
                     </div>
-                    <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold border shrink-0 ${getStatusBadge(st.status)}`}>
-                      {st.status.replace('_', ' ')}
-                    </span>
+                    {needsReview ? (
+                      <span className="px-2 py-1 rounded-md text-[9px] font-extrabold border border-amber-400 bg-amber-100 text-amber-800 shrink-0 flex items-center gap-1 animate-pulse">
+                        Review →
+                      </span>
+                    ) : (
+                      <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold border shrink-0 ${getStatusBadge(st.status)}`}>
+                        {st.status.replace('_', ' ')}
+                      </span>
+                    )}
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1741,16 +1770,34 @@ export function TaskDetailPage() {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-2xl border border-slate-100">
-              You haven't uploaded any <strong>Submission Deliverables</strong> for Round {(task?.submission_count || 0) + 1}. Are you sure you want to submit this task for review without attaching files?
+              You haven't uploaded any <strong>Submission Deliverables</strong> for Round {(task?.submission_count || 0) + 1}. Attach your file here, or submit without one.
             </p>
 
-            <div className="flex justify-end gap-2 pt-2">
+            {/* Direct upload — no need to scroll down the page to the attachments section */}
+            <input
+              ref={submitFileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => handleUploadThenSubmit(e.target.files)}
+            />
+            <button
+              type="button"
+              onClick={() => submitFileInputRef.current?.click()}
+              disabled={isUploading || updateTaskMutation.isPending}
+              className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-xs disabled:opacity-60"
+            >
+              <Upload size={15} />
+              <span>{isUploading ? `Uploading... (${uploadProgress}%)` : 'Upload File & Submit'}</span>
+            </button>
+
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setIsSubmitConfirmOpen(false)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
               >
-                Go Back & Attach
+                Cancel
               </button>
               <button
                 type="button"
@@ -1758,10 +1805,10 @@ export function TaskDetailPage() {
                   setIsSubmitConfirmOpen(false);
                   updateTaskMutation.mutate({ status: 'SUBMITTED' });
                 }}
-                disabled={updateTaskMutation.isPending}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs"
+                disabled={updateTaskMutation.isPending || isUploading}
+                className="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs disabled:opacity-60"
               >
-                Submit Anyway
+                Submit Without File
               </button>
             </div>
           </div>

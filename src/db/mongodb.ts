@@ -42,6 +42,7 @@ export let inviteesCol: Collection<EventInviteeRecord> | null = null;
 export let conversationsCol: Collection<any> | null = null;
 export let messagesCol: Collection<any> | null = null;
 export let refreshTokensCol: Collection<RefreshTokenRecord> | null = null;
+export let resetTokensCol: Collection<any> | null = null;
 export let commentsCol: Collection<any> | null = null;
 export let pushSubscriptionsCol: Collection<PushSubscriptionRecord> | null = null;
 export let attachmentsCol: Collection<any> | null = null;
@@ -61,49 +62,77 @@ export async function initMongoDB(): Promise<void> {
   const uri = process.env.MONGODB_URI || MONGODB_DEFAULT_URI;
   console.log(`[MongoDB] Connecting to MongoDB Atlas cluster at: ${uri.replace(/:[^:@]+@/, ':****@')}`);
 
-  try {
-    client = new MongoClient(uri, {
-      connectTimeoutMS: 5000,
-      serverSelectionTimeoutMS: 5000,
-      retryWrites: true,
-      maxPoolSize: 10,
-    });
+  // Shared-tier Atlas clusters briefly reject connections (including with transient
+  // "bad auth : authentication failed") during failovers, maintenance, or when near their
+  // connection cap. A single attempt turned one of those blips into a cold instance stuck in
+  // degraded/in-memory mode until it recycled. Retry a few times with backoff, and verify the
+  // connection with a ping before trusting it, so a momentary hiccup self-heals.
+  const MAX_ATTEMPTS = 4;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      client = new MongoClient(uri, {
+        connectTimeoutMS: 10000,
+        serverSelectionTimeoutMS: 10000,
+        retryWrites: true,
+        retryReads: true,
+        maxPoolSize: 10,
+      });
 
-    await client.connect();
-    db = client.db(DB_NAME);
-    isConnected = true;
-    console.log(`[MongoDB] Connected successfully to database: '${DB_NAME}'`);
+      await client.connect();
+      // Confirms auth + reachability before we mark the DB as connected — a bare connect() can
+      // resolve before the first real command reveals an auth/failover problem.
+      await client.db(DB_NAME).command({ ping: 1 });
+      db = client.db(DB_NAME);
+      isConnected = true;
+      console.log(`[MongoDB] Connected successfully to database: '${DB_NAME}' (attempt ${attempt}/${MAX_ATTEMPTS})`);
 
-    // Assign collections
-    usersCol = db.collection<User>('users');
-    tasksCol = db.collection<Task>('tasks');
-    checklistCol = db.collection<TaskChecklistItem>('checklist_items');
-    activityLogsCol = db.collection<ActivityLogItem>('activity_logs');
-    notificationsCol = db.collection<NotificationItem>('notifications');
-    remindersCol = db.collection<ReminderItem>('reminders');
-    todosCol = db.collection<TodoItem>('todos');
-    todoListsCol = db.collection<TodoList>('todo_lists');
-    todoStepsCol = db.collection<TodoStep>('todo_steps');
-    eventsCol = db.collection<CalendarEventModel>('calendar_events');
-    inviteesCol = db.collection<EventInviteeRecord>('calendar_invitees');
-    conversationsCol = db.collection<any>('conversations');
-    messagesCol = db.collection<any>('messages');
-    refreshTokensCol = db.collection<RefreshTokenRecord>('refresh_tokens');
-    commentsCol = db.collection<any>('task_comments');
-    pushSubscriptionsCol = db.collection<PushSubscriptionRecord>('push_subscriptions');
-    attachmentsCol = db.collection<any>('attachments');
+      // Assign collections
+      usersCol = db.collection<User>('users');
+      tasksCol = db.collection<Task>('tasks');
+      checklistCol = db.collection<TaskChecklistItem>('checklist_items');
+      activityLogsCol = db.collection<ActivityLogItem>('activity_logs');
+      notificationsCol = db.collection<NotificationItem>('notifications');
+      remindersCol = db.collection<ReminderItem>('reminders');
+      todosCol = db.collection<TodoItem>('todos');
+      todoListsCol = db.collection<TodoList>('todo_lists');
+      todoStepsCol = db.collection<TodoStep>('todo_steps');
+      eventsCol = db.collection<CalendarEventModel>('calendar_events');
+      inviteesCol = db.collection<EventInviteeRecord>('calendar_invitees');
+      conversationsCol = db.collection<any>('conversations');
+      messagesCol = db.collection<any>('messages');
+      refreshTokensCol = db.collection<RefreshTokenRecord>('refresh_tokens');
+      resetTokensCol = db.collection<any>('reset_tokens');
+      commentsCol = db.collection<any>('task_comments');
+      pushSubscriptionsCol = db.collection<PushSubscriptionRecord>('push_subscriptions');
+      attachmentsCol = db.collection<any>('attachments');
 
-    // Create Indexes for high performance
-    await createCollectionIndexes();
+      // Create Indexes for high performance
+      await createCollectionIndexes();
 
-    // Sync seed and existing data between MongoDB and Stores
-    await syncInitialData();
+      // Sync seed and existing data between MongoDB and Stores
+      await syncInitialData();
 
-    console.log(`[MongoDB] All collections initialized and synchronized with MongoDB Atlas.`);
-  } catch (error) {
-    console.error('[MongoDB] Connection or initialization error:', error);
-    console.warn('[MongoDB] Falling back to in-memory store while maintaining operational state.');
-    isConnected = false;
+      console.log(`[MongoDB] All collections initialized and synchronized with MongoDB Atlas.`);
+      return; // success — stop retrying
+    } catch (error: any) {
+      isConnected = false;
+      try {
+        await client?.close();
+      } catch {
+        /* ignore close errors */
+      }
+      client = null;
+      console.error(
+        `[MongoDB] Connection attempt ${attempt}/${MAX_ATTEMPTS} failed:`,
+        error?.message || error
+      );
+      if (attempt === MAX_ATTEMPTS) {
+        console.warn('[MongoDB] All connection attempts failed — falling back to in-memory store.');
+        return;
+      }
+      // Exponential-ish backoff before the next attempt (1.5s, 3s, 4.5s).
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+    }
   }
 }
 
@@ -156,6 +185,10 @@ async function createCollectionIndexes() {
     messagesCol?.createIndex({ conversationId: 1, created_at: 1 }),
 
     refreshTokensCol?.createIndex({ token: 1 }, { unique: true }),
+
+    resetTokensCol?.createIndex({ token: 1 }, { unique: true }),
+    // TTL index: Mongo auto-removes a reset token once its expiresAt has passed (within ~60s).
+    resetTokensCol?.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
 
     commentsCol?.createIndex({ id: 1 }, { unique: true }),
     commentsCol?.createIndex({ task_id: 1 }),
@@ -478,6 +511,42 @@ export async function persistRevokeAllUserRefreshTokens(userId: string): Promise
     await refreshTokensCol.updateMany({ userId }, { $set: { isRevoked: true } });
   } catch (err) {
     console.error('[MongoDB] Failed to revoke user refresh tokens:', err);
+  }
+}
+
+// Password-reset tokens were previously kept ONLY in each instance's in-memory dbStore, so a
+// token created by /forgot-password on one warm Vercel instance was invisible to the sibling
+// instance that later handled the emailed reset link — the link failed with "invalid or
+// expired" at random. Persist here and read-through on a miss (mirrors refresh tokens).
+export async function persistResetToken(token: string, userId: string, expiresAt: Date): Promise<void> {
+  if (!isConnected || !resetTokensCol) return;
+  try {
+    await resetTokensCol.updateOne({ token }, { $set: { token, userId, expiresAt } }, { upsert: true });
+  } catch (err) {
+    console.error('[MongoDB] Failed to persist reset token:', err);
+  }
+}
+
+export async function fetchResetTokenFromMongo(
+  token: string
+): Promise<{ userId: string; expiresAt: Date } | null> {
+  if (!isConnected || !resetTokensCol) return null;
+  try {
+    const doc = await resetTokensCol.findOne({ token });
+    if (!doc) return null;
+    return { userId: (doc as any).userId, expiresAt: new Date((doc as any).expiresAt) };
+  } catch (err) {
+    console.error('[MongoDB] Failed to fetch reset token:', err);
+    return null;
+  }
+}
+
+export async function persistDeleteResetToken(token: string): Promise<void> {
+  if (!isConnected || !resetTokensCol) return;
+  try {
+    await resetTokensCol.deleteOne({ token });
+  } catch (err) {
+    console.error('[MongoDB] Failed to delete reset token:', err);
   }
 }
 
